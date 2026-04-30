@@ -126,6 +126,19 @@ Alternatively, run with Docker:
 cp .env.example .env  # add your API keys
 docker compose run --rm tradingagents
 ```
+Saved reports are written to `./reports` on the host, so anything you export from the
+CLI remains accessible outside the container.
+
+For OpenAI-compatible local servers such as LM Studio, add these to `.env`:
+```bash
+LLM_PROVIDER=openai
+OPENAI_BASE_URL=http://host.docker.internal:1234/v1
+OPENAI_API_KEY=lm-studio
+QUICK_THINK_LLM=qwen/qwen3.5-9b
+DEEP_THINK_LLM=openai/gpt-oss-20b
+```
+When Docker and LM Studio are running on the same machine, prefer `host.docker.internal`
+over your host LAN IP so the container can reach the server reliably.
 
 For local models with Ollama:
 ```bash

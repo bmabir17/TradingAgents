@@ -19,6 +19,7 @@ all three agents log the same warnings when fallback fires.
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any, Callable, Optional, TypeVar
 
 from pydantic import BaseModel
@@ -26,6 +27,7 @@ from pydantic import BaseModel
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
+_PYDANTIC_SERIALIZER_WARNING = r"Pydantic serializer warnings:.*"
 
 
 def bind_structured(llm: Any, schema: type[T], agent_name: str) -> Optional[Any]:
@@ -61,7 +63,15 @@ def invoke_structured_or_freetext(
     """
     if structured_llm is not None:
         try:
-            result = structured_llm.invoke(prompt)
+            # langchain-openai's Responses-API json_schema parser can emit a
+            # noisy Pydantic serializer warning even when parsing succeeds.
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message=_PYDANTIC_SERIALIZER_WARNING,
+                    category=UserWarning,
+                )
+                result = structured_llm.invoke(prompt)
             return render(result)
         except Exception as exc:
             logger.warning(

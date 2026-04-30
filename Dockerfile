@@ -18,10 +18,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-RUN useradd --create-home appuser
-USER appuser
+RUN useradd --create-home appuser \
+    && mkdir -p /home/appuser/.tradingagents \
+    && chown -R appuser:appuser /home/appuser
 WORKDIR /home/appuser/app
 
-COPY --from=builder --chown=appuser:appuser /build .
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
-ENTRYPOINT ["tradingagents"]
+COPY --from=builder --chown=appuser:appuser /build .
+RUN chown -R appuser:appuser /home/appuser/app
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["tradingagents"]

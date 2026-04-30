@@ -1,3 +1,4 @@
+import os
 import questionary
 from typing import List, Optional, Tuple, Dict
 
@@ -16,6 +17,73 @@ ANALYST_ORDER = [
     ("News Analyst", AnalystType.NEWS),
     ("Fundamentals Analyst", AnalystType.FUNDAMENTALS),
 ]
+
+PROVIDERS: List[Tuple[str, str, str | None]] = [
+    ("OpenAI", "openai", "https://api.openai.com/v1"),
+    ("Google", "google", None),
+    ("Anthropic", "anthropic", "https://api.anthropic.com/"),
+    ("xAI", "xai", "https://api.x.ai/v1"),
+    ("DeepSeek", "deepseek", "https://api.deepseek.com"),
+    ("Qwen", "qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    ("GLM", "glm", "https://open.bigmodel.cn/api/paas/v4/"),
+    ("OpenRouter", "openrouter", "https://openrouter.ai/api/v1"),
+    ("Azure OpenAI", "azure", None),
+    ("Ollama", "ollama", "http://localhost:11434/v1"),
+]
+
+PROVIDER_ALIASES = {
+    "lmstudio": "openai",
+    "openai-compatible": "openai",
+}
+
+
+def _env(name: str) -> str | None:
+    value = os.getenv(name)
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+def _normalize_provider(provider: str) -> str:
+    provider = provider.strip().lower()
+    return PROVIDER_ALIASES.get(provider, provider)
+
+
+def _provider_defaults() -> Dict[str, Tuple[str, str | None]]:
+    return {
+        provider_key: (display_name, url)
+        for display_name, provider_key, url in PROVIDERS
+    }
+
+
+def _configured_provider() -> str | None:
+    provider = _env("LLM_PROVIDER")
+    if provider:
+        return _normalize_provider(provider)
+
+    if _env("LLM_BACKEND_URL") or _env("OPENAI_BASE_URL") or _env("OPENAI_API_BASE"):
+        return "openai"
+
+    return None
+
+
+def _configured_backend_url(provider: str, default_url: str | None) -> str | None:
+    provider = _normalize_provider(provider)
+    generic_url = _env("LLM_BACKEND_URL")
+
+    if provider == "openai":
+        return generic_url or _env("OPENAI_BASE_URL") or _env("OPENAI_API_BASE") or default_url
+    if provider == "ollama":
+        return generic_url or _env("OLLAMA_BASE_URL") or default_url
+    if provider == "google":
+        return generic_url or _env("GOOGLE_BASE_URL") or default_url
+    if provider == "anthropic":
+        return generic_url or _env("ANTHROPIC_BASE_URL") or default_url
+    if provider == "azure":
+        return generic_url or _env("AZURE_OPENAI_ENDPOINT") or default_url
+
+    return generic_url or default_url
 
 
 def get_ticker() -> str:
@@ -184,6 +252,11 @@ def _prompt_custom_model_id() -> str:
 
 def _select_model(provider: str, mode: str) -> str:
     """Select a model for the given provider and mode (quick/deep)."""
+    env_var = "QUICK_THINK_LLM" if mode == "quick" else "DEEP_THINK_LLM"
+    configured_model = _env(env_var)
+    if configured_model:
+        return configured_model
+
     if provider.lower() == "openrouter":
         return select_openrouter_model()
 
@@ -230,19 +303,16 @@ def select_deep_thinking_agent(provider) -> str:
 
 def select_llm_provider() -> tuple[str, str | None]:
     """Select the LLM provider and its API endpoint."""
-    # (display_name, provider_key, base_url)
-    PROVIDERS = [
-        ("OpenAI", "openai", "https://api.openai.com/v1"),
-        ("Google", "google", None),
-        ("Anthropic", "anthropic", "https://api.anthropic.com/"),
-        ("xAI", "xai", "https://api.x.ai/v1"),
-        ("DeepSeek", "deepseek", "https://api.deepseek.com"),
-        ("Qwen", "qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-        ("GLM", "glm", "https://open.bigmodel.cn/api/paas/v4/"),
-        ("OpenRouter", "openrouter", "https://openrouter.ai/api/v1"),
-        ("Azure OpenAI", "azure", None),
-        ("Ollama", "ollama", "http://localhost:11434/v1"),
-    ]
+    configured_provider = _configured_provider()
+    provider_defaults = _provider_defaults()
+    if configured_provider:
+        if configured_provider not in provider_defaults:
+            console.print(
+                f"\n[red]Unsupported LLM_PROVIDER '{configured_provider}'. Exiting...[/red]"
+            )
+            exit(1)
+        _, default_url = provider_defaults[configured_provider]
+        return configured_provider, _configured_backend_url(configured_provider, default_url)
 
     choice = questionary.select(
         "Select your LLM Provider:",
@@ -270,6 +340,10 @@ def select_llm_provider() -> tuple[str, str | None]:
 
 def ask_openai_reasoning_effort() -> str:
     """Ask for OpenAI reasoning effort level."""
+    configured = _env("OPENAI_REASONING_EFFORT")
+    if configured:
+        return configured
+
     choices = [
         questionary.Choice("Medium (Default)", "medium"),
         questionary.Choice("High (More thorough)", "high"),
@@ -291,6 +365,10 @@ def ask_anthropic_effort() -> str | None:
 
     Controls token usage and response thoroughness on Claude 4.5+ and 4.6 models.
     """
+    configured = _env("ANTHROPIC_EFFORT")
+    if configured:
+        return configured
+
     return questionary.select(
         "Select Effort Level:",
         choices=[
@@ -312,6 +390,10 @@ def ask_gemini_thinking_config() -> str | None:
     Returns thinking_level: "high" or "minimal".
     Client maps to appropriate API param based on model series.
     """
+    configured = _env("GOOGLE_THINKING_LEVEL")
+    if configured:
+        return configured
+
     return questionary.select(
         "Select Thinking Mode:",
         choices=[
@@ -328,6 +410,10 @@ def ask_gemini_thinking_config() -> str | None:
 
 def ask_output_language() -> str:
     """Ask for report output language."""
+    configured = _env("OUTPUT_LANGUAGE")
+    if configured:
+        return configured
+
     choice = questionary.select(
         "Select Output Language:",
         choices=[

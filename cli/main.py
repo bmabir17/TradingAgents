@@ -726,6 +726,18 @@ def save_report_to_disk(final_state, ticker: str, save_path: Path):
     return save_path / "complete_report.md"
 
 
+def default_report_save_path(ticker: str) -> Path:
+    """Return a user-writable default path for exported reports.
+
+    In Docker, the application source directory may be owned by root, so
+    defaulting to Path.cwd()/reports can fail even when the analysis itself
+    succeeds. Prefer the persistent TradingAgents home directory instead.
+    """
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    base_dir = Path(DEFAULT_CONFIG["results_dir"]).expanduser().resolve().parent / "reports"
+    return base_dir / f"{ticker}_{timestamp}"
+
+
 def display_complete_report(final_state):
     """Display the complete analysis report sequentially (avoids truncation)."""
     console.print()
@@ -1177,8 +1189,7 @@ def run_analysis(checkpoint: bool = False):
     # Prompt to save report
     save_choice = typer.prompt("Save report?", default="Y").strip().upper()
     if save_choice in ("Y", "YES", ""):
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        default_path = Path.cwd() / "reports" / f"{selections['ticker']}_{timestamp}"
+        default_path = default_report_save_path(selections["ticker"])
         save_path_str = typer.prompt(
             "Save path (press Enter for default)",
             default=str(default_path)
