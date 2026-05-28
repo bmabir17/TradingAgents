@@ -10,6 +10,18 @@ services:
     stdin_open: true
     restart: unless-stopped
 
+  tradingagents-daily:
+    build: .
+    profiles:
+      - scheduler
+    env_file:
+      - .env
+    volumes:
+      - tradingagents_data:/home/appuser/.tradingagents
+      - ./reports:/home/appuser/.tradingagents/reports
+    command: ["tradingagents-batch", "--daily"]
+    restart: unless-stopped
+
   # ollama:
   #   image: ollama/ollama:latest
   #   volumes:
@@ -26,6 +38,7 @@ services:
   #   volumes:
   #     - tradingagents_data:/home/appuser/.tradingagents
   #     - ./reports:/home/appuser/.tradingagents/reports
+  #   command: ["tradingagents-batch", "--daily"]
   #   depends_on:
   #     - ollama
   #   tty: true

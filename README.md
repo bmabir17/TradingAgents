@@ -145,6 +145,22 @@ For local models with Ollama:
 docker compose --profile ollama run --rm tradingagents-ollama
 ```
 
+To generate a daily batch of reports for `AAPL`, `TSLA`, and `SPY`, plus a
+combined markdown file for the day:
+```bash
+docker compose run --rm tradingagents tradingagents-batch
+```
+This saves one folder per ticker under `./reports/daily/YYYY-MM-DD/` plus a
+combined report at `./reports/daily/YYYY-MM-DD/combined_report.md`.
+
+To keep the batch job running every day, enable the scheduler profile:
+```bash
+docker compose --profile scheduler up -d tradingagents-daily
+```
+By default the scheduler runs at `09:00` and retries failures after 30 minutes.
+Configure the schedule with `.env` values such as `BATCH_RUN_AT=09:00`,
+`BATCH_TIMEZONE=America/New_York`, and `BATCH_TICKERS=AAPL,TSLA,SPY`.
+
 ### Required APIs
 
 TradingAgents supports multiple LLM providers. Set the API key for your chosen provider:
